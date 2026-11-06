@@ -90,3 +90,82 @@ inserirOrdenadoRec x (y:ys)
 ordenarTabelaRec :: [LinhaTabela] -> [LinhaTabela]
 ordenarTabelaRec []     = []
 ordenarTabelaRec (x:xs) = inserirOrdenadoRec x (ordenarTabelaRec xs)
+
+-- ============================================================================
+-- PARTE DO HUGO: Recursão com Acumuladores e Processamento da Tabela
+-- ============================================================================
+
+-- | Calcula o total de golos marcados em todo o campeonato usando recursão de cauda (com acumulador)
+totalGolosLigaRec :: [Jogo] -> Golos
+totalGolosLigaRec jogos = aux 0 jogos
+  where
+    aux :: Golos -> [Jogo] -> Golos
+    aux acc []     = acc
+    aux acc (j:js) = aux (acc + totalGolosJogo j) js
+
+-- | Atualiza imutavelmente a linha da tabela correspondente à equipa da casa após um jogo
+atualizarLinhaCasa :: Jogo -> LinhaTabela -> LinhaTabela
+atualizarLinhaCasa j linha =
+  let gm  = golosMarcados linha + golosCasa j
+      gs  = golosSofridos linha + golosFora j
+      res = resultadoJogo j
+      vit = if res == VitoriaCasa then vitorias linha + 1 else vitorias linha
+      emp = if res == Empate      then empates linha + 1  else empates linha
+      der = if res == VitoriaFora then derrotas linha + 1 else derrotas linha
+      pts = totalPontos linha + pontosObtidosCasa j
+  in linha
+      { jogosDisputados = jogosDisputados linha + 1
+      , vitorias        = vit
+      , empates         = emp
+      , derrotas        = der
+      , golosMarcados   = gm
+      , golosSofridos   = gs
+      , diferencaGolos  = gm - gs
+      , totalPontos     = pts
+      }
+
+-- | Atualiza imutavelmente a linha da tabela correspondente à equipa visitante após um jogo
+atualizarLinhaFora :: Jogo -> LinhaTabela -> LinhaTabela
+atualizarLinhaFora j linha =
+  let gm  = golosMarcados linha + golosFora j
+      gs  = golosSofridos linha + golosCasa j
+      res = resultadoJogo j
+      vit = if res == VitoriaFora then vitorias linha + 1 else vitorias linha
+      emp = if res == Empate      then empates linha + 1  else empates linha
+      der = if res == VitoriaCasa then derrotas linha + 1 else derrotas linha
+      pts = totalPontos linha + pontosObtidosFora j
+  in linha
+      { jogosDisputados = jogosDisputados linha + 1
+      , vitorias        = vit
+      , empates         = emp
+      , derrotas        = der
+      , golosMarcados   = gm
+      , golosSofridos   = gs
+      , diferencaGolos  = gm - gs
+      , totalPontos     = pts
+      }
+
+-- | Percorre recursivamente a tabela e aplica o resultado do jogo às duas equipas intervenientes
+aplicarJogoNaTabelaRec :: Jogo -> [LinhaTabela] -> [LinhaTabela]
+aplicarJogoNaTabelaRec _ [] = []
+aplicarJogoNaTabelaRec j (l:ls)
+  | equipaRef l == idCasa j = atualizarLinhaCasa j l : aplicarJogoNaTabelaRec j ls
+  | equipaRef l == idFora j = atualizarLinhaFora j l : aplicarJogoNaTabelaRec j ls
+  | otherwise               = l : aplicarJogoNaTabelaRec j ls
+
+-- | Constrói recursivamente a tabela inicial em branco a partir da lista de equipas inscritas
+inicializarTabelaRec :: [Equipa] -> [LinhaTabela]
+inicializarTabelaRec []     = []
+inicializarTabelaRec (e:es) = linhaInicial (idEquipa e) : inicializarTabelaRec es
+
+-- | Processa recursivamente uma lista de jogos, acumulando os resultados na tabela classificativa
+processarJogosRec :: [Jogo] -> [LinhaTabela] -> [LinhaTabela]
+processarJogosRec [] tabela     = tabela
+processarJogosRec (j:js) tabela = processarJogosRec js (aplicarJogoNaTabelaRec j tabela)
+
+-- | Calcula a tabela classificativa final ordenada a partir das equipas e dos jogos realizados
+calcularTabelaFinal :: [Equipa] -> [Jogo] -> [LinhaTabela]
+calcularTabelaFinal equipas jogos =
+  let tabelaZero       = inicializarTabelaRec equipas
+      tabelaAtualizada = processarJogosRec jogos tabelaZero
+  in ordenarTabelaRec tabelaAtualizada
