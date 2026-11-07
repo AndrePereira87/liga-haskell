@@ -91,6 +91,20 @@ ordenarTabelaRec :: [LinhaTabela] -> [LinhaTabela]
 ordenarTabelaRec []     = []
 ordenarTabelaRec (x:xs) = inserirOrdenadoRec x (ordenarTabelaRec xs)
 
+-- | Filtra recursivamente todos os jogos realizados numa determinada jornada
+jogosDaJornadaRec :: Jornada -> [Jogo] -> [Jogo]
+jogosDaJornadaRec _ [] = []
+jogosDaJornadaRec numJornada (j:js)
+  | jornada j == numJornada = j : jogosDaJornadaRec numJornada js
+  | otherwise               = jogosDaJornadaRec numJornada js
+
+-- | Filtra recursivamente as equipas invictas (com zero derrotas na tabela classificativa)
+equipasInvictasRec :: [LinhaTabela] -> [LinhaTabela]
+equipasInvictasRec [] = []
+equipasInvictasRec (l:ls)
+  | derrotas l == 0 = l : equipasInvictasRec ls
+  | otherwise       = equipasInvictasRec ls
+
 -- ============================================================================
 -- PARTE DO HUGO: Recursão com Acumuladores e Processamento da Tabela
 -- ============================================================================

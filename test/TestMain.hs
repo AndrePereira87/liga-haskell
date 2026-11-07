@@ -61,12 +61,14 @@ testPesquisaEFiltragemRec = do
   assertEqual "equipa existente (Id 1)" True (existeEquipaRec 1 equipasTeste)
   assertEqual "equipa inexistente (Id 99)" False (existeEquipaRec 99 equipasTeste)
   assertEqual "jogos disputados pelo Benfica" 3 (length (jogosDaEquipaRec 1 jogosTeste))
+  assertEqual "jogos da 1a jornada" 3 (length (jogosDaJornadaRec 1 jogosTeste))
   assertEqual "vitorias do FC Porto" 2 (contarVitoriasRec 2 jogosTeste)
 
 testTabelaEOrdenacaoRec :: IO ()
 testTabelaEOrdenacaoRec = do
   assertEqual "total de golos na liga (acumulador)" 26 (totalGolosLigaRec jogosTeste)
   let tabela = calcularTabelaFinal equipasTeste jogosTeste
+  assertEqual "equipas invictas (Sporting e Benfica)" 2 (length (equipasInvictasRec tabela))
   case tabela of
     (lider:_) -> do
       assertEqual "lider da tabela (Sporting CP por saldo +4)" 3 (equipaRef lider)
