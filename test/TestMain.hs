@@ -1,7 +1,9 @@
 module Main where
 
-import Model
 import Domain
+import GHC.IO.Encoding (setLocaleEncoding, utf8)
+import Model
+import System.IO (hSetEncoding, stderr, stdout)
 
 -- | Conjunto inicial de equipas de teste (6 clubes da Primeira Liga)
 equipasTeste :: [Equipa]
@@ -31,9 +33,52 @@ jogosTeste =
   , Jogo 109 3 5 2 1 2  -- Vitoria SC 1 - 2 FC Porto
   ]
 
+configureEncoding :: IO ()
+configureEncoding = do
+  setLocaleEncoding utf8
+  hSetEncoding stdout utf8
+  hSetEncoding stderr utf8
+
+assertEqual :: (Eq a, Show a) => String -> a -> a -> IO ()
+assertEqual label expected actual
+  | expected == actual = putStrLn ("[OK] " ++ label)
+  | otherwise = error $ "[FALHOU] " ++ label
+      ++ " | esperado=" ++ show expected
+      ++ " | obtido=" ++ show actual
+
+testResultadosEPontos :: IO ()
+testResultadosEPontos = do
+  let j1 = Jogo 101 1 1 2 2 1
+  let j2 = Jogo 103 1 5 6 1 1
+  assertEqual "resultado vitoria casa" VitoriaCasa (resultadoJogo j1)
+  assertEqual "pontos casa na vitoria" 3 (pontosObtidosCasa j1)
+  assertEqual "pontos fora na derrota" 0 (pontosObtidosFora j1)
+  assertEqual "resultado empate" Empate (resultadoJogo j2)
+  assertEqual "total golos jogo" 3 (totalGolosJogo j1)
+
+testPesquisaEFiltragemRec :: IO ()
+testPesquisaEFiltragemRec = do
+  assertEqual "equipa existente (Id 1)" True (existeEquipaRec 1 equipasTeste)
+  assertEqual "equipa inexistente (Id 99)" False (existeEquipaRec 99 equipasTeste)
+  assertEqual "jogos disputados pelo Benfica" 3 (length (jogosDaEquipaRec 1 jogosTeste))
+  assertEqual "vitorias do FC Porto" 2 (contarVitoriasRec 2 jogosTeste)
+
+testTabelaEOrdenacaoRec :: IO ()
+testTabelaEOrdenacaoRec = do
+  assertEqual "total de golos na liga (acumulador)" 26 (totalGolosLigaRec jogosTeste)
+  let tabela = calcularTabelaFinal equipasTeste jogosTeste
+  case tabela of
+    (lider:_) -> do
+      assertEqual "lider da tabela (Sporting CP por saldo +4)" 3 (equipaRef lider)
+      assertEqual "pontos do lider" 7 (totalPontos lider)
+      assertEqual "diferenca de golos do lider" 4 (diferencaGolos lider)
+    [] -> error "[FALHOU] tabela vazia inesperada"
+
 main :: IO ()
 main = do
-  putStrLn "=== Dados de Teste Carregados (Fase 1) ==="
-  putStrLn ("Equipas registadas: " ++ show (length equipasTeste))
-  putStrLn ("Jogos registados:   " ++ show (length jogosTeste))
-  putStrLn ("Total de golos:     " ++ show (totalGolosLigaRec jogosTeste))
+  configureEncoding
+  putStrLn "=== Testes Unitarios do Sistema de Gestao de Liga Desportiva (Fase 1) ==="
+  testResultadosEPontos
+  testPesquisaEFiltragemRec
+  testTabelaEOrdenacaoRec
+  putStrLn "Todos os testes da Fase 1 passaram com sucesso."
