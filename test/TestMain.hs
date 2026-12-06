@@ -57,19 +57,18 @@ assertEqual label expected actual
       ++ " | esperado=" ++ show expected
       ++ " | obtido=" ++ show actual
 
--- Grupo de testes 1 (Fase 1): valida regras básicas de um jogo (desfecho, pontos e soma de golos).
+-- Grupo de testes 1: valida regras básicas de um jogo (desfecho, pontos e soma de golos).
 testResultadosEPontos :: IO ()
 testResultadosEPontos = do
-  let j1 = Jogo 101 1 1 2 2 1 -- Cria um jogo de exemplo com vitória da casa (2-1)
-  let j2 = Jogo 103 1 5 6 1 1 -- Cria um jogo de exemplo com empate (1-1)
-  assertEqual "resultado vitoria casa" VitoriaCasa (resultadoJogo j1) -- Verifica se 2-1 dá `VitoriaCasa`
-  assertEqual "pontos casa na vitoria" 3 (pontosObtidosCasa j1)        -- Verifica se casa ganha 3 pts na vitória
-  assertEqual "pontos fora na derrota" 0 (pontosObtidosFora j1)        -- Verifica se fora ganha 0 pts na derrota
-  assertEqual "resultado empate" Empate (resultadoJogo j2)             -- Verifica se 1-1 dá `Empate`
-  assertEqual "total golos jogo" 3 (totalGolosJogo j1)                 -- Verifica se 2 + 1 = 3 golos no jogo
+  let j1 = Jogo 101 1 1 2 2 1
+  let j2 = Jogo 103 1 5 6 1 1
+  assertEqual "resultado vitoria casa" VitoriaCasa (resultadoJogo j1)
+  assertEqual "pontos casa na vitoria" 3 (pontosObtidosCasa j1)
+  assertEqual "pontos fora na derrota" 0 (pontosObtidosFora j1)
+  assertEqual "resultado empate" Empate (resultadoJogo j2)
+  assertEqual "total golos jogo" 3 (totalGolosJogo j1)
 
--- [FASE 2 - MUDADO: atualizado de testPesquisaEFiltragemRec para testar HOFs, map, filter, any e composição]
--- Grupo de testes 2 (Fase 2): valida pesquisas, HOFs e pipelines declarativos sobre equipas e jogos.
+-- Grupo de testes 2: valida pesquisas, HOFs e pipelines declarativos sobre equipas e jogos.
 testHOFsEPipelines :: IO ()
 testHOFsEPipelines = do
   assertEqual "equipa existente (Id 1)" True (existeEquipa 1 equipasTeste)
@@ -88,8 +87,7 @@ testHOFsEPipelines = do
   where
     equipasTesteJogos = jogosTeste
 
--- [FASE 2 - MUDADO / ADICIONADO]
--- Grupo de testes 3 (Fase 2): valida folds (foldl/foldr), estatísticas Maybe e casos limite.
+-- Grupo de testes 3: valida folds (foldl/foldr), estatísticas Maybe e casos limite.
 testFoldsEstatisticaECasosLimite :: IO ()
 testFoldsEstatisticaECasosLimite = do
   -- Casos normais com foldr/foldl e Maybe
@@ -114,8 +112,7 @@ testFoldsEstatisticaECasosLimite = do
   let jogosDesempate = [Jogo 301 1 1 3 3 3, Jogo 302 2 2 3 1 1]
   assertEqual "desempate por golos marcados (GM 3 > GM 1)" [3, 1, 2] (map equipaRef (calcularTabelaFinal eqDesempate jogosDesempate))
 
--- [FASE 2 - ADICIONADO]
--- Grupo de testes 4 (Fase 2): valida todos os casos de erro explícitos com Either ErroDominio.
+-- Grupo de testes 4: valida todos os casos de erro explícitos com Either ErroDominio.
 testValidacoesEErros :: IO ()
 testValidacoesEErros = do
   let equipasDuplicadas = Equipa 1 "Clube Repetido" "Porto" PrimeiraLiga : equipasTeste

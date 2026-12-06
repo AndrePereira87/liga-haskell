@@ -36,16 +36,14 @@ configureEncoding = do
   hSetEncoding stdout utf8
   hSetEncoding stderr utf8
 
--- | [FASE 2 - MUDADO: usa procurarEquipa em vez de procurarEquipaRec]
--- Obtém o nome de uma equipa pelo seu Id usando pesquisa segura (Maybe).
+-- | Obtém o nome de uma equipa pelo seu Id usando pesquisa segura (Maybe).
 obterNomeEquipa :: Id -> [Equipa] -> String
 obterNomeEquipa eqId equipas =
   case procurarEquipa eqId equipas of
     Just eq -> nomeEquipa eq
     Nothing -> "Desconhecida (" ++ show eqId ++ ")"
 
--- | [FASE 2 - MUDADO: substitui formatarLinhasTabelaRec por função pura para zipWith]
--- Formata uma única linha da tabela classificativa dada a sua posição.
+-- | Formata uma única linha da tabela classificativa dada a sua posição.
 formatarLinha :: [Equipa] -> Int -> LinhaTabela -> String
 formatarLinha equipas pos l =
   let nome = obterNomeEquipa (equipaRef l) equipas
@@ -60,8 +58,7 @@ formatarLinha equipas pos l =
      ++ " DG:" ++ show (diferencaGolos l)
      ++ " | Pts: " ++ show (totalPontos l)
 
--- | [FASE 2 - ADICIONADO]
--- Formata uma estatística Maybe para exibição segura no terminal.
+-- | Formata uma estatística Maybe para exibição segura no terminal.
 mostrarMedia :: Maybe Double -> String
 mostrarMedia Nothing  = "N/A (sem jogos)"
 mostrarMedia (Just m) = show m
