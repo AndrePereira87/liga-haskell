@@ -1,9 +1,10 @@
 module Domain where
 
+import Data.List (find)
 import Model
 
 -- ============================================================================
--- PARTE DO RODRIGO: Regras de Domínio Puras e Recursão Estrutural
+-- REGRAS PURAS BASE (Mantidas da Fase 1)
 -- ============================================================================
 
 -- | Determina o resultado desportivo de um jogo com recurso a Guards
@@ -31,40 +32,6 @@ pontosObtidosFora j = case resultadoJogo j of
 totalGolosJogo :: Jogo -> Golos
 totalGolosJogo j = golosCasa j + golosFora j
 
--- | Verifica recursivamente se uma equipa existe na lista pelo seu Id
--- Caso base: lista vazia ([]), a equipa não existe -> False
--- Caso recursivo: se o Id coincidir com a cabeça, termina com True; senão, recursão na cauda
-existeEquipaRec :: Id -> [Equipa] -> Bool
-existeEquipaRec _ [] = False
-existeEquipaRec targetId (e:es)
-  | idEquipa e == targetId = True
-  | otherwise              = existeEquipaRec targetId es
-
--- | Procura recursivamente uma equipa pelo seu Id, devolvendo Maybe Equipa
--- Caso base: [] -> Nothing
--- Caso recursivo: (e:es) -> devolve Just e se coincidir, senão continua a pesquisa
-procurarEquipaRec :: Id -> [Equipa] -> Maybe Equipa
-procurarEquipaRec _ [] = Nothing
-procurarEquipaRec targetId (e:es)
-  | idEquipa e == targetId = Just e
-  | otherwise              = procurarEquipaRec targetId es
-
--- | Filtra recursivamente todos os jogos em que uma determinada equipa participou (em casa ou fora)
--- Demonstra recursão estrutural de preservação de elementos com cons (:)
-jogosDaEquipaRec :: Id -> [Jogo] -> [Jogo]
-jogosDaEquipaRec _ [] = []
-jogosDaEquipaRec targetId (j:js)
-  | idCasa j == targetId || idFora j == targetId = j : jogosDaEquipaRec targetId js
-  | otherwise                                    = jogosDaEquipaRec targetId js
-
--- | Conta recursivamente o número de vitórias que uma determinada equipa alcançou nos jogos disputados
-contarVitoriasRec :: Id -> [Jogo] -> Int
-contarVitoriasRec _ [] = 0
-contarVitoriasRec targetId (j:js)
-  | idCasa j == targetId && resultadoJogo j == VitoriaCasa = 1 + contarVitoriasRec targetId js
-  | idFora j == targetId && resultadoJogo j == VitoriaFora = 1 + contarVitoriasRec targetId js
-  | otherwise                                             = contarVitoriasRec targetId js
-
 -- | Critério de desempate desportivo com Guards:
 -- 1. Mais pontos
 -- 2. Maior diferença de golos
@@ -75,47 +42,147 @@ melhorClassificada a b
   | diferencaGolos a /= diferencaGolos b = diferencaGolos a > diferencaGolos b
   | otherwise                            = golosMarcados a >= golosMarcados b
 
--- | Insere recursivamente uma LinhaTabela na posição correta de uma lista ordenada (Insertion Sort)
--- Caso base: lista vazia ([]) -> [x]
--- Caso recursivo: se x for melhor classificada que y, insere à cabeça; senão recursão no resto
-inserirOrdenadoRec :: LinhaTabela -> [LinhaTabela] -> [LinhaTabela]
-inserirOrdenadoRec x [] = [x]
-inserirOrdenadoRec x (y:ys)
-  | melhorClassificada x y = x : y : ys
-  | otherwise              = y : inserirOrdenadoRec x ys
-
--- | Ordena recursivamente uma tabela classificativa pelo algoritmo Insertion Sort
--- Caso base: lista vazia ([]) -> []
--- Caso recursivo: insere recursivamente a cabeça na cauda já ordenada
-ordenarTabelaRec :: [LinhaTabela] -> [LinhaTabela]
-ordenarTabelaRec []     = []
-ordenarTabelaRec (x:xs) = inserirOrdenadoRec x (ordenarTabelaRec xs)
-
--- | Filtra recursivamente todos os jogos realizados numa determinada jornada
-jogosDaJornadaRec :: Jornada -> [Jogo] -> [Jogo]
-jogosDaJornadaRec _ [] = []
-jogosDaJornadaRec numJornada (j:js)
-  | jornada j == numJornada = j : jogosDaJornadaRec numJornada js
-  | otherwise               = jogosDaJornadaRec numJornada js
-
--- | Filtra recursivamente as equipas invictas (com zero derrotas na tabela classificativa)
-equipasInvictasRec :: [LinhaTabela] -> [LinhaTabela]
-equipasInvictasRec [] = []
-equipasInvictasRec (l:ls)
-  | derrotas l == 0 = l : equipasInvictasRec ls
-  | otherwise       = equipasInvictasRec ls
-
 -- ============================================================================
--- PARTE DO HUGO: Recursão com Acumuladores e Processamento da Tabela
+-- PARTE DO ANDRÉ: Pesquisas Seguras (Maybe) e Validações Explícitas (Either)
 -- ============================================================================
 
--- | Calcula o total de golos marcados em todo o campeonato usando recursão de cauda (com acumulador)
-totalGolosLigaRec :: [Jogo] -> Golos
-totalGolosLigaRec jogos = aux 0 jogos
+-- | [FASE 2 - MUDADO: substitui procurarEquipaRec usando find]
+-- Procura uma equipa pelo seu Id usando a função de ordem superior `find`.
+-- Devolve Nothing se não existir, evitando erros em tempo de execução.
+procurarEquipa :: Id -> [Equipa] -> Maybe Equipa
+procurarEquipa targetId = find (\e -> idEquipa e == targetId)
+
+-- | [FASE 2 - ADICIONADO]
+-- Valida que não existem equipas com o mesmo Id na lista de equipas inscritas.
+-- Devolve Left (EquipaDuplicada id) ao encontrar o primeiro Id repetido.
+validarEquipas :: [Equipa] -> Either ErroDominio [Equipa]
+validarEquipas equipas = aux [] equipas
   where
-    aux :: Golos -> [Jogo] -> Golos
-    aux acc []     = acc
-    aux acc (j:js) = aux (acc + totalGolosJogo j) js
+    aux :: [Id] -> [Equipa] -> Either ErroDominio [Equipa]
+    aux _ [] = Right equipas
+    aux vistos (e:es)
+      | idEquipa e `elem` vistos = Left (EquipaDuplicada (idEquipa e))
+      | otherwise                = aux (idEquipa e : vistos) es
+
+-- | [FASE 2 - ADICIONADO]
+-- Valida um único jogo face às regras de domínio e à lista de equipas inscritas:
+-- 1. Golos não podem ser negativos;
+-- 2. Uma equipa não pode jogar contra si própria;
+-- 3. Ambas as equipas têm de existir;
+-- 4. Ambas as equipas têm de pertencer à mesma divisão.
+validarJogo :: [Equipa] -> Jogo -> Either ErroDominio Jogo
+validarJogo equipas j
+  | golosCasa j < 0 || golosFora j < 0 = Left (GolosInvalidos (idJogo j))
+  | idCasa j == idFora j               = Left (JogoMesmaEquipa (idJogo j))
+  | otherwise =
+      case procurarEquipa (idCasa j) equipas of
+        Nothing -> Left (EquipaInexistente (idCasa j))
+        Just eqCasa ->
+          case procurarEquipa (idFora j) equipas of
+            Nothing -> Left (EquipaInexistente (idFora j))
+            Just eqFora
+              | divisao eqCasa /= divisao eqFora ->
+                  Left (DivisoesIncompativeis (idCasa j) (idFora j))
+              | otherwise -> Right j
+
+-- | [FASE 2 - ADICIONADO]
+-- Valida toda a lista de jogos, parando e devolvendo o primeiro erro encontrado (Left).
+validarListaJogos :: [Equipa] -> [Jogo] -> Either ErroDominio [Jogo]
+validarListaJogos _ [] = Right []
+validarListaJogos equipas (j:js) =
+  case validarJogo equipas j of
+    Left err -> Left err
+    Right jValido ->
+      case validarListaJogos equipas js of
+        Left err    -> Left err
+        Right resto -> Right (jValido : resto)
+
+-- | [FASE 2 - ADICIONADO]
+-- Versão segura do cálculo da tabela classificativa:
+-- só calcula e ordena a tabela depois de validar equipas e jogos com Either.
+calcularTabelaSegura :: [Equipa] -> [Jogo] -> Either ErroDominio [LinhaTabela]
+calcularTabelaSegura equipas jogos =
+  case validarEquipas equipas of
+    Left err -> Left err
+    Right equipasValidas ->
+      case validarListaJogos equipasValidas jogos of
+        Left err          -> Left err
+        Right jogosValidos -> Right (calcularTabelaFinal equipasValidas jogosValidos)
+
+-- ============================================================================
+-- PARTE DO RODRIGO: HOFs, map, filter, any, all e Composição Funcional (. e $)
+-- ============================================================================
+
+-- | [FASE 2 - ADICIONADO]
+-- Função de ordem superior genérica para filtrar jogos segundo qualquer predicado.
+filtrarJogos :: (Jogo -> Bool) -> [Jogo] -> [Jogo]
+filtrarJogos = filter
+
+-- | [FASE 2 - ADICIONADO]
+-- Função de ordem superior genérica para filtrar equipas segundo qualquer predicado.
+filtrarEquipas :: (Equipa -> Bool) -> [Equipa] -> [Equipa]
+filtrarEquipas = filter
+
+-- | [FASE 2 - MUDADO: substitui existeEquipaRec usando any e composição (.)]
+-- Verifica se alguma equipa da lista possui o Id indicado.
+existeEquipa :: Id -> [Equipa] -> Bool
+existeEquipa targetId = any ((== targetId) . idEquipa)
+
+-- | [FASE 2 - MUDADO: substitui jogosDaEquipaRec usando filtrarJogos e lambda]
+-- Seleciona todos os jogos em que a equipa participou (como visitada ou visitante).
+jogosDaEquipa :: Id -> [Jogo] -> [Jogo]
+jogosDaEquipa targetId = filtrarJogos (\j -> idCasa j == targetId || idFora j == targetId)
+
+-- | [FASE 2 - MUDADO: substitui jogosDaJornadaRec usando filtrarJogos e composição]
+-- Seleciona todos os jogos disputados numa determinada jornada.
+jogosDaJornada :: Jornada -> [Jogo] -> [Jogo]
+jogosDaJornada numJornada = filtrarJogos ((== numJornada) . jornada)
+
+-- | [FASE 2 - ADICIONADO]
+-- Filtra as equipas pertencentes a uma determinada divisão (PrimeiraLiga / SegundaLiga).
+equipasDaDivisao :: Divisao -> [Equipa] -> [Equipa]
+equipasDaDivisao divAlvo = filtrarEquipas ((== divAlvo) . divisao)
+
+-- | [FASE 2 - MUDADO: substitui equipasInvictasRec usando filter e composição]
+-- Seleciona as linhas da tabela correspondentes a equipas com zero derrotas.
+equipasInvictas :: [LinhaTabela] -> [LinhaTabela]
+equipasInvictas = filter ((== 0) . derrotas)
+
+-- | [FASE 2 - ADICIONADO]
+-- Seleciona os jogos com 4 ou mais golos marcados no total (goleadas / jogos abertos).
+jogosComGoleada :: [Jogo] -> [Jogo]
+jogosComGoleada = filtrarJogos ((>= 4) . totalGolosJogo)
+
+-- | [FASE 2 - MUDADO: substitui contarVitoriasRec usando composição (length . filtrarJogos)]
+-- Conta quantas vitórias uma equipa alcançou nos jogos fornecidos.
+contarVitorias :: Id -> [Jogo] -> Int
+contarVitorias targetId =
+  length . filtrarJogos (\j -> (idCasa j == targetId && resultadoJogo j == VitoriaCasa)
+                            || (idFora j == targetId && resultadoJogo j == VitoriaFora))
+
+-- | [FASE 2 - ADICIONADO]
+-- Pipeline com map e composição: extrai os nomes das equipas invictas na tabela.
+nomesEquipasInvictas :: [Equipa] -> [LinhaTabela] -> [Nome]
+nomesEquipasInvictas equipas = map obterNome . equipasInvictas
+  where
+    obterNome :: LinhaTabela -> Nome
+    obterNome linha = case procurarEquipa (equipaRef linha) equipas of
+      Just eq -> nomeEquipa eq
+      Nothing -> "Equipa #" ++ show (equipaRef linha)
+
+-- | [FASE 2 - ADICIONADO]
+-- Verifica com `all` se todas as equipas da tabela já disputaram pelo menos um jogo.
+todasJogaram :: [LinhaTabela] -> Bool
+todasJogaram = all ((> 0) . jogosDisputados)
+
+-- ============================================================================
+-- PARTE DO HUGO: Folds (foldl, foldr), Pipelines da Tabela e Estatísticas (Maybe)
+-- ============================================================================
+
+-- | [FASE 2 - MUDADO: substitui totalGolosLigaRec usando foldr]
+-- Calcula o total de golos marcados em todo o campeonato reduzindo a lista com foldr.
+totalGolosLiga :: [Jogo] -> Golos
+totalGolosLiga = foldr (\j acc -> totalGolosJogo j + acc) 0
 
 -- | Atualiza imutavelmente a linha da tabela correspondente à equipa da casa após um jogo
 atualizarLinhaCasa :: Jogo -> LinhaTabela -> LinhaTabela
@@ -159,27 +226,75 @@ atualizarLinhaFora j linha =
       , totalPontos     = pts
       }
 
--- | Percorre recursivamente a tabela e aplica o resultado do jogo às duas equipas intervenientes
-aplicarJogoNaTabelaRec :: Jogo -> [LinhaTabela] -> [LinhaTabela]
-aplicarJogoNaTabelaRec _ [] = []
-aplicarJogoNaTabelaRec j (l:ls)
-  | equipaRef l == idCasa j = atualizarLinhaCasa j l : aplicarJogoNaTabelaRec j ls
-  | equipaRef l == idFora j = atualizarLinhaFora j l : aplicarJogoNaTabelaRec j ls
-  | otherwise               = l : aplicarJogoNaTabelaRec j ls
+-- | [FASE 2 - MUDADO: substitui aplicarJogoNaTabelaRec usando map]
+-- Aplica o resultado de um jogo às duas equipas intervenientes mapeando a tabela.
+aplicarJogoNaTabela :: Jogo -> [LinhaTabela] -> [LinhaTabela]
+aplicarJogoNaTabela j = map atualizarSeParticipa
+  where
+    atualizarSeParticipa :: LinhaTabela -> LinhaTabela
+    atualizarSeParticipa l
+      | equipaRef l == idCasa j = atualizarLinhaCasa j l
+      | equipaRef l == idFora j = atualizarLinhaFora j l
+      | otherwise               = l
 
--- | Constrói recursivamente a tabela inicial em branco a partir da lista de equipas inscritas
-inicializarTabelaRec :: [Equipa] -> [LinhaTabela]
-inicializarTabelaRec []     = []
-inicializarTabelaRec (e:es) = linhaInicial (idEquipa e) : inicializarTabelaRec es
+-- | [FASE 2 - MUDADO: substitui inicializarTabelaRec usando map e composição]
+-- Constrói a tabela inicial em branco a partir da lista de equipas inscritas.
+inicializarTabela :: [Equipa] -> [LinhaTabela]
+inicializarTabela = map (linhaInicial . idEquipa)
 
--- | Processa recursivamente uma lista de jogos, acumulando os resultados na tabela classificativa
-processarJogosRec :: [Jogo] -> [LinhaTabela] -> [LinhaTabela]
-processarJogosRec [] tabela     = tabela
-processarJogosRec (j:js) tabela = processarJogosRec js (aplicarJogoNaTabelaRec j tabela)
+-- | [FASE 2 - MUDADO: substitui processarJogosRec usando foldl]
+-- Processa a lista de jogos com foldl, acumulando as atualizações na tabela classificativa.
+processarJogos :: [Jogo] -> [LinhaTabela] -> [LinhaTabela]
+processarJogos jogos tabelaInicial = foldl (\tab j -> aplicarJogoNaTabela j tab) tabelaInicial jogos
 
--- | Calcula a tabela classificativa final ordenada a partir das equipas e dos jogos realizados
+-- | [FASE 1 MANTIDA - recursão genuína de inserção, renomeada de inserirOrdenadoRec]
+-- Insere uma LinhaTabela na posição correta de uma lista já ordenada (Insertion Sort).
+inserirOrdenado :: LinhaTabela -> [LinhaTabela] -> [LinhaTabela]
+inserirOrdenado x [] = [x]
+inserirOrdenado x (y:ys)
+  | melhorClassificada x y = x : y : ys
+  | otherwise              = y : inserirOrdenado x ys
+
+-- | [FASE 2 - MUDADO: substitui ordenarTabelaRec usando foldr inserirOrdenado []]
+-- Ordena a tabela classificativa usando o padrão clássico de Insertion Sort com foldr.
+ordenarTabela :: [LinhaTabela] -> [LinhaTabela]
+ordenarTabela = foldr inserirOrdenado []
+
+-- | [FASE 2 - MUDADO: pipeline funcional com aplicação $]
+-- Calcula a tabela classificativa final ordenada a partir das equipas e dos jogos realizados.
 calcularTabelaFinal :: [Equipa] -> [Jogo] -> [LinhaTabela]
 calcularTabelaFinal equipas jogos =
-  let tabelaZero       = inicializarTabelaRec equipas
-      tabelaAtualizada = processarJogosRec jogos tabelaZero
-  in ordenarTabelaRec tabelaAtualizada
+  ordenarTabela $ processarJogos jogos $ inicializarTabela equipas
+
+-- | [FASE 2 - ADICIONADO]
+-- Calcula a média de golos por jogo. Devolve Nothing se a lista de jogos estiver vazia
+-- (tratamento seguro com Maybe para evitar divisão por zero).
+mediaGolosLiga :: [Jogo] -> Maybe Double
+mediaGolosLiga []    = Nothing
+mediaGolosLiga jogos =
+  Just (fromIntegral (totalGolosLiga jogos) / fromIntegral (length jogos))
+
+-- | [FASE 2 - ADICIONADO]
+-- Calcula a média de golos de uma jornada específica combinando filtragem e média via composição.
+mediaGolosJornada :: Jornada -> [Jogo] -> Maybe Double
+mediaGolosJornada numJornada = mediaGolosLiga . jogosDaJornada numJornada
+
+-- | [FASE 2 - ADICIONADO]
+-- Devolve com segurança (Maybe) o primeiro classificado de uma tabela já ordenada.
+liderTabela :: [LinhaTabela] -> Maybe LinhaTabela
+liderTabela []    = Nothing
+liderTabela (l:_) = Just l
+
+-- | [FASE 2 - ADICIONADO]
+-- Encontra a linha da equipa com mais golos marcados usando foldl seguro (Nothing se tabela vazia).
+melhorAtaque :: [LinhaTabela] -> Maybe LinhaTabela
+melhorAtaque []     = Nothing
+melhorAtaque (l:ls) =
+  Just (foldl (\melhor atual -> if golosMarcados atual > golosMarcados melhor then atual else melhor) l ls)
+
+-- | [FASE 2 - ADICIONADO]
+-- Encontra a linha da equipa com menos golos sofridos usando foldl seguro (Nothing se tabela vazia).
+melhorDefesa :: [LinhaTabela] -> Maybe LinhaTabela
+melhorDefesa []     = Nothing
+melhorDefesa (l:ls) =
+  Just (foldl (\melhor atual -> if golosSofridos atual < golosSofridos melhor then atual else melhor) l ls)
