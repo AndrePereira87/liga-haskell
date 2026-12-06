@@ -1,11 +1,11 @@
 -- Declara o módulo principal executável deste ficheiro de testes (o ponto de entrada é a função `main`).
 module Main where
 
--- Importa todas as funções puras e algoritmos recursivos da lógica de negócio (src/Domain.hs).
+-- Importa todas as funções puras, HOFs, folds e validações da lógica de negócio (src/Domain.hs).
 import Domain
 -- Importa utilitários para configurar a codificação de texto para UTF-8 (necessário no Windows para acentos).
 import GHC.IO.Encoding (setLocaleEncoding, utf8)
--- Importa os tipos de dados do modelo: Equipa, Jogo, LinhaTabela, Resultado, Divisao (src/Model.hs).
+-- Importa os tipos de dados do modelo: Equipa, Jogo, LinhaTabela, Resultado, Divisao, ErroDominio (src/Model.hs).
 import Model
 -- Importa funções de I/O para definir a codificação dos canais de saída (stdout) e erro (stderr).
 import System.IO (hSetEncoding, stderr, stdout)
@@ -57,7 +57,7 @@ assertEqual label expected actual
       ++ " | esperado=" ++ show expected
       ++ " | obtido=" ++ show actual
 
--- Grupo de testes 1: valida regras básicas de um jogo (desfecho, pontos e soma de golos).
+-- Grupo de testes 1 (Fase 1): valida regras básicas de um jogo (desfecho, pontos e soma de golos).
 testResultadosEPontos :: IO ()
 testResultadosEPontos = do
   let j1 = Jogo 101 1 1 2 2 1 -- Cria um jogo de exemplo com vitória da casa (2-1)
@@ -68,34 +68,81 @@ testResultadosEPontos = do
   assertEqual "resultado empate" Empate (resultadoJogo j2)             -- Verifica se 1-1 dá `Empate`
   assertEqual "total golos jogo" 3 (totalGolosJogo j1)                 -- Verifica se 2 + 1 = 3 golos no jogo
 
--- Grupo de testes 2: valida as funções recursivas de pesquisa e filtragem sobre listas.
-testPesquisaEFiltragemRec :: IO ()
-testPesquisaEFiltragemRec = do
-  assertEqual "equipa existente (Id 1)" True (existeEquipaRec 1 equipasTeste)                 -- Confirma que Id 1 existe
-  assertEqual "equipa inexistente (Id 99)" False (existeEquipaRec 99 equipasTeste)            -- Confirma que Id 99 não existe
-  assertEqual "jogos disputados pelo Benfica" 3 (length (jogosDaEquipaRec 1 jogosTeste))      -- SL Benfica (Id 1) participou em 3 jogos
-  assertEqual "jogos da 1a jornada" 3 (length (jogosDaJornadaRec 1 jogosTeste))               -- A jornada 1 tem 3 jogos
-  assertEqual "vitorias do FC Porto" 2 (contarVitoriasRec 2 jogosTeste)                       -- FC Porto (Id 2) ganhou 2 jogos (J104 e J109)
+-- [FASE 2 - MUDADO: atualizado de testPesquisaEFiltragemRec para testar HOFs, map, filter, any e composição]
+-- Grupo de testes 2 (Fase 2): valida pesquisas, HOFs e pipelines declarativos sobre equipas e jogos.
+testHOFsEPipelines :: IO ()
+testHOFsEPipelines = do
+  assertEqual "equipa existente (Id 1)" True (existeEquipa 1 equipasTeste)
+  assertEqual "equipa inexistente (Id 99)" False (existeEquipa 99 equipasTeste)
+  assertEqual "procurarEquipa existente" (Just "SL Benfica") (fmap nomeEquipa (procurarEquipa 1 equipasTeste))
+  assertEqual "procurarEquipa inexistente" Nothing (procurarEquipa 99 equipasTeste)
+  assertEqual "jogos disputados pelo Benfica" 3 (length (jogosDaEquipa 1 equipasTesteJogos))
+  assertEqual "jogos da 1a jornada" 3 (length (jogosDaJornada 1 jogosTeste))
+  assertEqual "equipas da PrimeiraLiga" 6 (length (equipasDaDivisao PrimeiraLiga equipasTeste))
+  assertEqual "equipas da SegundaLiga" 0 (length (equipasDaDivisao SegundaLiga equipasTeste))
+  assertEqual "jogos com goleada (>= 4 golos)" 2 (length (jogosComGoleada jogosTeste))
+  assertEqual "vitorias do FC Porto" 2 (contarVitorias 2 jogosTeste)
+  let tabela = calcularTabelaFinal equipasTeste jogosTeste
+  assertEqual "nomes das equipas invictas" ["Sporting CP", "SL Benfica"] (nomesEquipasInvictas equipasTeste tabela)
+  assertEqual "todas as equipas jogaram" True (todasJogaram tabela)
+  where
+    equipasTesteJogos = jogosTeste
 
--- Grupo de testes 3: valida o cálculo agregado da liga, a tabela final, desempates e ordenação.
-testTabelaEOrdenacaoRec :: IO ()
-testTabelaEOrdenacaoRec = do
-  assertEqual "total de golos na liga (acumulador)" 26 (totalGolosLigaRec jogosTeste)        -- Soma recursiva com acumulador dos golos dos 9 jogos = 26
-  let tabela = calcularTabelaFinal equipasTeste jogosTeste                                    -- Constrói, atualiza e ordena a tabela classificativa
-  assertEqual "equipas invictas (Sporting e Benfica)" 2 (length (equipasInvictasRec tabela)) -- Só 2 equipas têm 0 derrotas (Sporting CP e SL Benfica)
-  case tabela of                                                                              -- Faz pattern matching ao 1.º elemento (`lider`) da lista ordenada
-    (lider:_) -> do
-      assertEqual "lider da tabela (Sporting CP por saldo +4)" 3 (equipaRef lider)            -- Sporting CP (Id 3) e Benfica têm 7 pts, mas Sporting tem DG +4 (> +2)
-      assertEqual "pontos do lider" 7 (totalPontos lider)                                     -- Líder tem 7 pontos (2V + 1E)
-      assertEqual "diferenca de golos do lider" 4 (diferencaGolos lider)                      -- Líder tem 7 GM - 3 GS = +4 de diferença de golos
-    [] -> error "[FALHOU] tabela vazia inesperada"                                            -- Caso de segurança caso a tabela viesse vazia
+-- [FASE 2 - MUDADO / ADICIONADO]
+-- Grupo de testes 3 (Fase 2): valida folds (foldl/foldr), estatísticas Maybe e casos limite.
+testFoldsEstatisticaECasosLimite :: IO ()
+testFoldsEstatisticaECasosLimite = do
+  -- Casos normais com foldr/foldl e Maybe
+  assertEqual "total de golos na liga (foldr)" 26 (totalGolosLiga jogosTeste)
+  assertEqual "media de golos na jornada 1" (Just 3.0) (mediaGolosJornada 1 jogosTeste)
+  let tabela = calcularTabelaFinal equipasTeste jogosTeste
+  assertEqual "equipas invictas (filter)" 2 (length (equipasInvictas tabela))
+  assertEqual "lider da tabela (Just Sporting CP)" (Just 3) (fmap equipaRef (liderTabela tabela))
+  assertEqual "melhor ataque (Just Sporting CP)" (Just 3) (fmap equipaRef (melhorAtaque tabela))
+  assertEqual "melhor defesa (Just Sporting CP)" (Just 3) (fmap equipaRef (melhorDefesa tabela))
+  assertEqual "calcularTabelaSegura devolve Right tabela" (Right tabela) (calcularTabelaSegura equipasTeste jogosTeste)
+
+  -- Casos limite (listas vazias, 0 jogos, desempates)
+  assertEqual "media golos com 0 jogos -> Nothing" Nothing (mediaGolosLiga [])
+  assertEqual "media golos jornada inexistente -> Nothing" Nothing (mediaGolosJornada 99 jogosTeste)
+  assertEqual "lider de tabela vazia -> Nothing" Nothing (liderTabela [])
+  assertEqual "melhor ataque de tabela vazia -> Nothing" Nothing (melhorAtaque [])
+  assertEqual "melhor defesa de tabela vazia -> Nothing" Nothing (melhorDefesa [])
+  let tabelaSemJogos = calcularTabelaFinal equipasTeste []
+  assertEqual "tabela com 0 jogos -> todasJogaram False" False (todasJogaram tabelaSemJogos)
+  let eqDesempate = take 3 equipasTeste
+  let jogosDesempate = [Jogo 301 1 1 3 3 3, Jogo 302 2 2 3 1 1]
+  assertEqual "desempate por golos marcados (GM 3 > GM 1)" [3, 1, 2] (map equipaRef (calcularTabelaFinal eqDesempate jogosDesempate))
+
+-- [FASE 2 - ADICIONADO]
+-- Grupo de testes 4 (Fase 2): valida todos os casos de erro explícitos com Either ErroDominio.
+testValidacoesEErros :: IO ()
+testValidacoesEErros = do
+  let equipasDuplicadas = Equipa 1 "Clube Repetido" "Porto" PrimeiraLiga : equipasTeste
+  assertEqual "erro equipa duplicada" (Left (EquipaDuplicada 1)) (validarEquipas equipasDuplicadas)
+
+  let jogoGolosNeg = Jogo 201 1 1 2 (-1) 2
+  assertEqual "erro golos negativos" (Left (GolosInvalidos 201)) (validarJogo equipasTeste jogoGolosNeg)
+
+  let jogoMesmaEq = Jogo 202 1 3 3 1 1
+  assertEqual "erro jogo com a mesma equipa" (Left (JogoMesmaEquipa 202)) (validarJogo equipasTeste jogoMesmaEq)
+
+  let jogoEqInexistente = Jogo 203 1 1 99 2 0
+  assertEqual "erro equipa inexistente" (Left (EquipaInexistente 99)) (validarJogo equipasTeste jogoEqInexistente)
+
+  let equipasMistas = equipasTeste ++ [Equipa 7 "Academica" "Coimbra" SegundaLiga]
+  let jogoDivDif = Jogo 204 1 1 7 2 1
+  assertEqual "erro divisoes incompativeis" (Left (DivisoesIncompativeis 1 7)) (validarJogo equipasMistas jogoDivDif)
+
+  assertEqual "calcularTabelaSegura propaga erro Left" (Left (GolosInvalidos 201)) (calcularTabelaSegura equipasTeste (jogosTeste ++ [jogoGolosNeg]))
 
 -- Ponto de entrada do executável de testes (`cabal test` ou `runghc test/TestMain.hs`).
 main :: IO ()
 main = do
-  configureEncoding                                                                           -- Prepara UTF-8 antes de imprimir texto
-  putStrLn "=== Testes Unitarios do Sistema de Gestao de Liga Desportiva (Fase 1) ==="       -- Cabeçalho visual no terminal
-  testResultadosEPontos                                                                       -- Corre o 1.º grupo de asserções
-  testPesquisaEFiltragemRec                                                                   -- Corre o 2.º grupo de asserções
-  testTabelaEOrdenacaoRec                                                                     -- Corre o 3.º grupo de asserções
-  putStrLn "Todos os testes da Fase 1 passaram com sucesso."                                  -- Só é alcançado se nenhum `assertEqual` disparar `error`
+  configureEncoding -- Prepara UTF-8 antes de imprimir texto
+  putStrLn "=== Testes Unitarios do Sistema de Gestao de Liga Desportiva (Fase 2) ==="
+  testResultadosEPontos
+  testHOFsEPipelines
+  testFoldsEstatisticaECasosLimite
+  testValidacoesEErros
+  putStrLn "Todos os testes da Fase 2 passaram com sucesso."
