@@ -21,6 +21,16 @@ data Divisao
   | SegundaLiga
   deriving (Show, Eq)
 
+-- | [FASE 2 - ADICIONADO] Tipo algébrico soma para representar explicitamente
+-- erros de validação das regras de domínio (usado com Either ErroDominio a).
+data ErroDominio
+  = EquipaDuplicada Id          -- ^ ID da equipa repetido na lista de equipas
+  | EquipaInexistente Id        -- ^ ID de equipa referido num jogo mas não inscrito
+  | JogoMesmaEquipa Id          -- ^ ID do jogo onde uma equipa joga contra si própria
+  | GolosInvalidos Id           -- ^ ID do jogo com número de golos negativo
+  | DivisoesIncompativeis Id Id -- ^ IDs das equipas (casa, fora) de divisões diferentes
+  deriving (Show, Eq)
+
 -- | Registo representativo de uma Equipa
 data Equipa = Equipa
   { idEquipa     :: Id
